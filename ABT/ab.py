@@ -67,6 +67,30 @@ def extract_and_transform(db_conn: sqlite3.Connection) -> pd.DataFrame:
 # ==========================================
 # STEP 3: Statistical Testing (t-tests & CIs)
 # ==========================================
+def check_sample_ratio_mismatch(
+    df: pd.DataFrame,
+    expected_ratio: float = 0.5,
+    srm_alpha: float = 0.001,
+) -> Dict[str, Any]:
+    """Runs a chi-square goodness-of-fit test to detect Sample Ratio Mismatch (SRM)."""
+    counts = df['variant'].value_counts()
+    n_control = int(counts.get('A', 0))
+    n_treatment = int(counts.get('B', 0))
+    total = n_control + n_treatment
+
+    if total == 0:
+        return {'chi2_stat': 0.0, 'p_value': 1.0, 'has_srm': False}
+
+    expected = [total * expected_ratio, total * (1.0 - expected_ratio)]
+    chi2_stat, p_value = stats.chisquare([n_control, n_treatment], f_exp=expected)
+    has_srm = bool(p_value < srm_alpha)
+    return {
+        'chi2_stat': float(chi2_stat),
+        'p_value': float(p_value),
+        'has_srm': has_srm,
+    }
+
+
 def run_ab_test(df: pd.DataFrame, alpha: float = 0.05) -> Dict[str, Any]:
     """Runs a 2-sample t-test and calculates confidence intervals."""
     
