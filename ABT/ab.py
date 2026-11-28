@@ -1,3 +1,4 @@
+from typing import Any, Dict
 import pandas as pd
 import numpy as np
 import sqlite3
@@ -7,18 +8,18 @@ import statsmodels.stats.api as sms
 # ==========================================
 # STEP 1: Data Generation & SQL Pipeline
 # ==========================================
-def generate_mock_data(db_conn):
+def generate_mock_data(
+    db_conn: sqlite3.Connection,
+    n_users: int = 52000,
+    control_retention_rate: float = 0.250,
+    treatment_retention_rate: float = 0.267,
+    seed: int = 42,
+) -> int:
     """
-    Generates 50,000+ user interaction records and loads them into a SQL database.
-    Engineered to reflect a ~6.8% relative improvement in user retention.
+    Generates synthetic user interaction records and loads them into a SQL database.
+    Defaults to 52,000 records engineered to reflect a ~6.8% relative improvement in user retention.
     """
-    np.random.seed(42)
-    n_users = 52000
-    
-    # Base retention rate is 25.0%. 
-    # A 6.8% relative improvement means the treatment rate should be 25.0 * 1.068 = 26.7%
-    control_retention_rate = 0.250
-    treatment_retention_rate = 0.267 
+    np.random.seed(seed)
     
     # Assign users to Control (A) or Treatment (B) roughly 50/50
     variants = np.random.choice(['A', 'B'], size=n_users, p=[0.5, 0.5])
@@ -41,11 +42,12 @@ def generate_mock_data(db_conn):
     # Load into SQL database
     df.to_sql('user_interactions', db_conn, if_exists='replace', index=False)
     print(f"[*] Successfully loaded {n_users} records into SQL database.")
+    return n_users
 
 # ==========================================
 # STEP 2: Data Extraction using SQL & Pandas
 # ==========================================
-def extract_and_transform(db_conn):
+def extract_and_transform(db_conn: sqlite3.Connection) -> pd.DataFrame:
     """Extracts data via SQL and prepares it for Pandas analysis."""
     
     query = """
@@ -65,7 +67,7 @@ def extract_and_transform(db_conn):
 # ==========================================
 # STEP 3: Statistical Testing (t-tests & CIs)
 # ==========================================
-def run_ab_test(df):
+def run_ab_test(df: pd.DataFrame, alpha: float = 0.05) -> Dict[str, Any]:
     """Runs a 2-sample t-test and calculates confidence intervals."""
     
     # Separate the data into control and treatment groups
@@ -73,10 +75,10 @@ def run_ab_test(df):
     treatment = df[df['variant'] == 'B']['retained']
     
     # Calculate basic metrics
-    control_mean = control.mean()
-    treatment_mean = treatment.mean()
+    control_mean = float(control.mean())
+    treatment_mean = float(treatment.mean())
     absolute_diff = treatment_mean - control_mean
-    relative_improvement = (absolute_diff / control_mean) * 100
+    relative_improvement = (absolute_diff / control_mean) * 100 if control_mean > 0 else 0.0
     
     # 1. T-Test for Statistical Significance
     # Note: For large sample binary data, a 2-sample t-test is mathematically valid 
@@ -85,7 +87,8 @@ def run_ab_test(df):
     
     # 2. Confidence Intervals
     cm = sms.CompareMeans(sms.DescrStatsW(treatment), sms.DescrStatsW(control))
-    lower_bound, upper_bound = cm.tconfint_diff(alpha=0.05, usevar='unequal')
+    lower_bound, upper_bound = cm.tconfint_diff(alpha=alpha, usevar='unequal')
+    significant = bool(p_value < alpha)
     
     # Print Output Summary
     print("\n" + "="*45)
@@ -99,14 +102,28 @@ def run_ab_test(df):
     print("-" * 45)
     print(f"T-Statistic:              {t_stat:.4f}")
     print(f"P-Value:                  {p_value:.5f}")
-    print(f"95% Confidence Interval:  [{lower_bound:.4%}, {upper_bound:.4%}]")
+    print(f"{int((1 - alpha) * 100)}% Confidence Interval:  [{lower_bound:.4%}, {upper_bound:.4%}]")
     print("="*45)
     
-    if p_value < 0.05:
+    if significant:
         print("\nConclusion: The result is STATISTICALLY SIGNIFICANT.")
         print("We can reject the null hypothesis. The treatment caused a measurable lift.")
     else:
         print("\nConclusion: The result is NOT statistically significant.")
+
+    return {
+        'control_n': len(control),
+        'treatment_n': len(treatment),
+        'control_mean': control_mean,
+        'treatment_mean': treatment_mean,
+        'absolute_diff': absolute_diff,
+        'relative_improvement': relative_improvement,
+        't_stat': float(t_stat),
+        'p_value': float(p_value),
+        'ci_lower': float(lower_bound),
+        'ci_upper': float(upper_bound),
+        'significant': significant,
+    }
 
 # ==========================================
 # Execution
