@@ -92,6 +92,26 @@ def check_sample_ratio_mismatch(
     }
 
 
+def estimate_required_sample_size(
+    baseline_rate: float,
+    mde_relative: float,
+    alpha: float = 0.05,
+    power: float = 0.80,
+) -> int:
+    """Estimates required sample size per variant using normal-approximation power analysis."""
+    if not (0 < baseline_rate < 1) or mde_relative <= 0:
+        raise ValueError("baseline_rate must be in (0, 1) and mde_relative must be positive.")
+    treatment_rate = baseline_rate * (1.0 + mde_relative)
+    effect_size = sms.proportion_effectsize(treatment_rate, baseline_rate)
+    sample_size = sms.NormalIndPower().solve_power(
+        effect_size=abs(effect_size),
+        power=power,
+        alpha=alpha,
+        ratio=1.0,
+    )
+    return int(np.ceil(sample_size))
+
+
 def run_ab_test(df: pd.DataFrame, alpha: float = 0.05) -> Dict[str, Any]:
     """Runs a 2-sample t-test and calculates confidence intervals."""
     
