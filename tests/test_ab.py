@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ABT"))
 
 from ab import (  # noqa: E402
     check_sample_ratio_mismatch,
+    estimate_required_sample_size,
     extract_and_transform,
     generate_mock_data,
     run_ab_test,
@@ -67,6 +68,12 @@ class TestABPipeline(unittest.TestCase):
         self.assertSetEqual(set(results.keys()), expected_keys)
         self.assertTrue(results["significant"])
         self.assertGreater(results["treatment_mean"], results["control_mean"])
+
+    def test_estimate_required_sample_size(self):
+        n_per_group = estimate_required_sample_size(0.25, 0.068, alpha=0.05, power=0.80)
+        self.assertGreater(n_per_group, 10000)
+        with self.assertRaises(ValueError):
+            estimate_required_sample_size(1.5, 0.05)
 
 
 if __name__ == "__main__":
