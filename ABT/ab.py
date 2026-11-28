@@ -1,3 +1,4 @@
+import argparse
 from typing import Any, Dict
 import pandas as pd
 import numpy as np
@@ -152,14 +153,35 @@ def run_ab_test(df: pd.DataFrame, alpha: float = 0.05) -> Dict[str, Any]:
 # ==========================================
 # Execution
 # ==========================================
+def parse_args() -> argparse.Namespace:
+    """Parses CLI arguments for configuring the A/B test simulation."""
+    parser = argparse.ArgumentParser(description="Run user retention A/B testing pipeline.")
+    parser.add_argument("--users", type=int, default=52000, help="Number of synthetic users to generate")
+    parser.add_argument("--control-rate", type=float, default=0.250, help="Baseline control retention rate")
+    parser.add_argument("--treatment-rate", type=float, default=0.267, help="Treatment retention rate")
+    parser.add_argument("--alpha", type=float, default=0.05, help="Significance level")
+    parser.add_argument("--seed", type=int, default=42, help="Random seed for reproducibility")
+    return parser.parse_args()
+
+
 if __name__ == "__main__":
+    args = parse_args()
     # Initialize an in-memory SQLite database
     conn = sqlite3.connect(':memory:')
-    
-    # Run the pipeline
-    generate_mock_data(conn)
-    analytics_df = extract_and_transform(conn)
-    run_ab_test(analytics_df)
-    
-    # Close connection
-    conn.close()
+
+    try:
+        # Run the pipeline
+        generate_mock_data(
+            conn,
+            n_users=args.users,
+            control_retention_rate=args.control_rate,
+            treatment_retention_rate=args.treatment_rate,
+            seed=args.seed,
+        )
+        analytics_df = extract_and_transform(conn)
+        srm = check_sample_ratio_mismatch(analytics_df)
+        print(f"[*] SRM Check: chi2={srm['chi2_stat']:.4f}, p={srm['p_value']:.5f}, detected={srm['has_srm']}")
+        run_ab_test(analytics_df, alpha=args.alpha)
+    finally:
+        # Close connection
+        conn.close()
