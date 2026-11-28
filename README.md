@@ -8,8 +8,12 @@ An end-to-end Python A/B testing simulation and statistical analysis pipeline (`
 
 ```text
 abtesting/
-└── ABT/
-    └── ab.py    # Data generation, SQLite ETL, and statistical A/B test script
+├── ABT/
+│   └── ab.py          # Data generation, SQLite ETL, SRM check, and A/B test script
+├── tests/
+│   └── test_ab.py     # Unit tests for pipeline, SRM check, and statistics
+├── CHANGELOG.md
+└── requirements.txt
 ```
 
 ---
@@ -59,4 +63,16 @@ Run the script from the repository root:
 
 ```bash
 python ABT/ab.py
+```
+
+Optional CLI arguments allow customizing the simulation:
+
+```bash
+python ABT/ab.py --users 100000 --control-rate 0.24 --treatment-rate 0.27 --alpha 0.01 --seed 123
+```
+
+Run the unit tests:
+
+```bash
+python -m unittest discover -s tests
 ```
